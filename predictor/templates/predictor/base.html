@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ChurnVision AI - Customer Churn Prediction Engine{% endblock %}</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a',
+                        },
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col selection:bg-blue-500 selection:text-white">
+
+    <!-- Navbar -->
+    <header class="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
+                    <i data-lucide="activity" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <a href="{% url 'dashboard' %}" class="text-xl font-bold tracking-tight bg-gradient-to-r from-slate-900 to-slate-700 bg-clip-text text-transparent">
+                        Churn<span class="text-blue-600">Vision</span> AI
+                    </a>
+                    <span class="hidden sm:inline-block ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        XGBoost Powered
+                    </span>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="flex items-center space-x-1 sm:space-x-3">
+                <a href="{% url 'dashboard' %}" 
+                   class="px-3 py-2 rounded-lg text-sm font-medium transition-colors {% if request.resolver_match.url_name == 'dashboard' %}bg-slate-100 text-blue-600 font-semibold{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %} flex items-center space-x-2">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>Batch Analysis</span>
+                </a>
+                
+                <a href="{% url 'simulator' %}" 
+                   class="px-3 py-2 rounded-lg text-sm font-medium transition-colors {% if request.resolver_match.url_name == 'simulator' %}bg-slate-100 text-blue-600 font-semibold{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-50{% endif %} flex items-center space-x-2">
+                    <i data-lucide="sliders" class="w-4 h-4"></i>
+                    <span>What-If Simulator</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Global Toast Alerts -->
+    {% if messages %}
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl mb-3 flex items-start space-x-3 shadow-sm border transition-all duration-300
+            {% if message.tags == 'error' %}bg-red-50 text-red-800 border-red-200
+            {% elif message.tags == 'success' %}bg-emerald-50 text-emerald-800 border-emerald-200
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-800 border-amber-200
+            {% else %}bg-blue-50 text-blue-800 border-blue-200{% endif %}">
+            <div class="mt-0.5">
+                {% if message.tags == 'error' %}<i data-lucide="alert-circle" class="w-5 h-5 text-red-600"></i>
+                {% elif message.tags == 'success' %}<i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+                {% elif message.tags == 'warning' %}<i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600"></i>
+                {% else %}<i data-lucide="info" class="w-5 h-5 text-blue-600"></i>{% endif %}
+            </div>
+            <div class="flex-1 text-sm font-medium">{{ message }}</div>
+            <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Main Content Block -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-6 mt-12 text-sm text-slate-500">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-2">
+                <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                <span class="font-medium text-slate-700">Model Status: Active</span>
+                <span class="text-slate-400">•</span>
+                <span>XGBoost Classifier (100 Trees, 23 Features)</span>
+            </div>
+            <div class="flex items-center space-x-6 text-xs text-slate-400">
+                <span>Evaluated Recall: 80.2%</span>
+                <span>•</span>
+                <span>AUC: 0.84</span>
+                <span>•</span>
+                <span>Django & TailwindCSS</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Initialize Icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

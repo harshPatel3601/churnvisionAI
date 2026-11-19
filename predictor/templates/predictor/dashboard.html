@@ -1,0 +1,1284 @@
+{% extends 'predictor/base.html' %}
+
+{% block title %}Dashboard - Customer Churn Prediction Engine{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+    <!-- Hero / Header Section -->
+    <div
+        class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-8 rounded-3xl text-white shadow-xl relative overflow-hidden">
+        <div class="relative z-10 max-w-2xl">
+            <div
+                class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-semibold backdrop-blur-md mb-3 border border-blue-400/20">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-blue-400"></i>
+                <span>XGBoost Machine Learning Pipeline &bull; Explainable AI &bull; ROI Modeler</span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Enterprise Churn Prediction & Retention Hub
+            </h1>
+            <p class="mt-2 text-slate-300 text-sm sm:text-base leading-relaxed">
+                Ingest customer accounts, classify risk archetypes with Explainable AI (XAI), simulate campaign ROI, and
+                export boardroom reports in Excel and PDF.
+            </p>
+        </div>
+
+        {% if has_results %}
+        <div class="relative z-10 flex flex-wrap gap-2.5 items-center">
+            <a href="{% url 'export_excel' %}"
+                class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/30 transition transform hover:-translate-y-0.5">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Export Excel (.xlsx)</span>
+            </a>
+            <a href="{% url 'export_pdf' %}"
+                class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-red-600/30 transition transform hover:-translate-y-0.5">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+                <span>Boardroom PDF (.pdf)</span>
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Decorative background elements -->
+        <div class="absolute -right-10 -bottom-10 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl pointer-events-none">
+        </div>
+        <div class="absolute left-1/2 -top-10 w-60 h-60 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none">
+        </div>
+    </div>
+
+    <!-- Upload & File Ingestion Section -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
+        <div class="flex items-center justify-between mb-5">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900 flex items-center space-x-2">
+                    <i data-lucide="upload-cloud" class="w-5 h-5 text-blue-600"></i>
+                    <span>Upload Customer Data</span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">Supports Microsoft Excel (.xlsx, .xls), CSV (.csv), and PDF
+                    (.pdf)</p>
+            </div>
+            {% if has_results %}
+            <a href="{% url 'clear_session' %}"
+                class="text-xs font-semibold text-slate-500 hover:text-red-600 flex items-center space-x-1 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Reset / Upload New File</span>
+            </a>
+            {% endif %}
+        </div>
+
+        <form method="POST" enctype="multipart/form-data" id="uploadForm" class="space-y-6">
+            {% csrf_token %}
+
+            <!-- Drag and Drop Box -->
+            <div id="dropZone"
+                class="border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-8 text-center cursor-pointer transition-all duration-200 bg-slate-50/50 hover:bg-blue-50/30 group">
+                <input type="file" name="customer_file" id="fileInput" accept=".xlsx, .xls, .csv, .pdf" class="hidden"
+                    {% if not has_results %}required{% endif %}>
+
+                <div class="flex flex-col items-center justify-center space-y-3">
+                    <div
+                        class="w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-200 flex items-center justify-center text-blue-600 group-hover:scale-110 group-hover:border-blue-300 transition-all">
+                        <i data-lucide="file-spreadsheet" class="w-7 h-7"></i>
+                    </div>
+
+                    <div id="uploadPrompt">
+                        <p class="text-sm font-semibold text-slate-700">
+                            {% if has_results %}
+                            <span class="text-blue-600 underline">Click to upload a new file</span> or drag and drop
+                            replacement data
+                            {% else %}
+                            <span class="text-blue-600 underline">Click to browse</span> or drag and drop your Excel,
+                            CSV, or PDF file
+                            {% endif %}
+                        </p>
+                        <p class="text-xs text-slate-400 mt-1">
+                            {% if has_results %}
+                            Active file: <span class="font-bold text-slate-600">{{ filename|default:"Uploaded Data"
+                                }}</span> (or adjust threshold below to recalculate)
+                            {% else %}
+                            Upload your customer file to generate prediction analysis and reports
+                            {% endif %}
+                        </p>
+                    </div>
+
+                    <!-- Selected File Preview -->
+                    <div id="filePreview"
+                        class="hidden items-center space-x-3 bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
+                        <i data-lucide="check-circle" class="w-5 h-5 text-emerald-600"></i>
+                        <div class="text-left">
+                            <p id="fileName" class="text-xs font-bold text-slate-800"></p>
+                            <p id="fileSize" class="text-[11px] text-slate-400"></p>
+                        </div>
+                        <button type="button" id="removeFileBtn" class="text-slate-400 hover:text-red-500 pl-2">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Configuration: Threshold Slider & Submit Button -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
+                <div class="w-full sm:w-1/2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="thresholdSlider"
+                            class="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
+                            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-blue-600"></i>
+                            <span>Decision Threshold:</span>
+                        </label>
+                        <span id="thresholdValue"
+                            class="text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-700">
+                            {{ threshold|floatformat:2 }} ({% widthratio threshold 1 100 %}%)
+                        </span>
+                    </div>
+                    <input type="range" name="threshold" id="thresholdSlider" min="0.20" max="0.80" step="0.05"
+                        value="{{ threshold }}"
+                        class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <span>High Sensitivity (0.20)</span>
+                        <span>Standard (0.50)</span>
+                        <span>High Precision (0.80)</span>
+                    </div>
+                </div>
+
+                <div class="w-full sm:w-auto flex items-center space-x-3">
+                    <button type="submit" id="submitBtn"
+                        class="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/25 transition flex items-center justify-center space-x-2 disabled:opacity-50">
+                        <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                        <span>{% if has_results %}Update & Recalculate{% else %}Run Churn Prediction{% endif %}</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <!-- Loading Spinner Overlay -->
+        <div id="loadingOverlay"
+            class="hidden mt-6 p-6 rounded-2xl bg-blue-50/60 border border-blue-200 text-center animate-pulse">
+            <div
+                class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-blue-600 text-white mb-2 animate-spin">
+                <i data-lucide="loader-2" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-bold text-blue-900">Processing customer records with XGBoost...</p>
+            <p class="text-xs text-blue-600 mt-0.5">Performing feature engineering, calculating churn probabilities, and
+                generating risk scores.</p>
+        </div>
+    </div>
+
+    {% if has_results and summary %}
+    <!-- ================================================================= -->
+    <!-- EXECUTIVE KPI CARDS -->
+    <!-- ================================================================= -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- Total Customers -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Accounts</span>
+                <div class="p-2 rounded-xl bg-blue-50 text-blue-600">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="mt-3">
+                <div class="text-2xl font-black text-slate-900">{{ summary.total_customers }}</div>
+                <div class="text-xs text-slate-400 mt-1">Customers ingested</div>
+            </div>
+        </div>
+
+        <!-- Churn Customers -->
+        <div class="bg-white p-5 rounded-2xl border border-red-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-red-600 uppercase tracking-wider">Predicted Churn</span>
+                <div class="p-2 rounded-xl bg-red-50 text-red-600">
+                    <i data-lucide="user-x" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="mt-3">
+                <div class="text-2xl font-black text-red-600">{{ summary.churn_count }}</div>
+                <div class="text-xs font-semibold text-red-500 mt-1">{{ summary.churn_rate }}% of customer base</div>
+            </div>
+        </div>
+
+        <!-- Loyal Customers -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Predicted Loyal</span>
+                <div class="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="mt-3">
+                <div class="text-2xl font-black text-emerald-600">{{ summary.loyal_count }}</div>
+                <div class="text-xs text-slate-400 mt-1">Retention safe</div>
+            </div>
+        </div>
+
+        <!-- Monthly Revenue at Risk -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Monthly Rev at Risk</span>
+                <div class="p-2 rounded-xl bg-amber-50 text-amber-600">
+                    <i data-lucide="dollar-sign" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="mt-3">
+                <div class="text-2xl font-black text-slate-900">${{ summary.revenue_at_risk|floatformat:2 }}</div>
+                <div class="text-xs text-slate-400 mt-1">ARR Loss: ${{ summary.annual_revenue_at_risk|floatformat:2 }}
+                </div>
+            </div>
+        </div>
+
+        <!-- High-Risk Tier -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-purple-600 uppercase tracking-wider">High Risk Tier</span>
+                <div class="p-2 rounded-xl bg-purple-50 text-purple-600">
+                    <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <div class="mt-3">
+                <div class="text-2xl font-black text-purple-600">{{ summary.high_risk_count }}</div>
+                <div class="text-xs text-slate-400 mt-1">Probability &ge; 70%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- SUGGESTION 2: EXECUTIVE FINANCIAL ROI & CAMPAIGN CALCULATOR -->
+    <!-- ================================================================= -->
+    <div
+        class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-white/10">
+            <div>
+                <span
+                    class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/20 mb-2">
+                    <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                    <span>Boardroom ROI Modeler</span>
+                </span>
+                <h3 class="text-xl font-bold">Retention Campaign & Financial ROI Simulator</h3>
+                <p class="text-xs text-slate-300 mt-1">Model the financial bottom-line if customer success targets the
+                    {{ summary.churn_count }} at-risk accounts.</p>
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-slate-400">Total Pipeline At-Risk MRR</div>
+                <div class="text-2xl font-black text-amber-400" id="totalAtRiskDisplay">${{
+                    summary.revenue_at_risk|floatformat:2 }}</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <!-- Controls (5 Cols) -->
+            <div class="lg:col-span-5 space-y-5 bg-white/5 p-5 rounded-2xl border border-white/10">
+                <!-- Slider 1: Offer Value -->
+                <div>
+                    <div class="flex justify-between items-center text-xs font-bold mb-1">
+                        <span class="text-slate-200">Retention Offer Budget / Account:</span>
+                        <span id="roiOfferValue"
+                            class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-sm">$15.00/mo</span>
+                    </div>
+                    <input type="range" id="roiOfferSlider" min="5" max="35" step="1" value="15"
+                        class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <span>$5 (Credit)</span>
+                        <span>$15 (Standard 15% off)</span>
+                        <span>$35 (VIP Perk)</span>
+                    </div>
+                </div>
+
+                <!-- Slider 2: Expected Win-Back Rate -->
+                <div>
+                    <div class="flex justify-between items-center text-xs font-bold mb-1">
+                        <span class="text-slate-200">Target Win-Back Success Rate:</span>
+                        <span id="roiSuccessRateValue"
+                            class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-sm">35%</span>
+                    </div>
+                    <input type="range" id="roiSuccessSlider" min="10" max="65" step="5" value="35"
+                        class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <span>10% (Conservative)</span>
+                        <span>35% (Benchmark)</span>
+                        <span>65% (Aggressive)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Projected Returns Grid (7 Cols) -->
+            <div class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <!-- Metric 1: Saved Customers -->
+                <div class="bg-white/5 p-4 rounded-2xl border border-white/10 text-center">
+                    <div class="text-[11px] font-bold text-slate-400 uppercase">Saved Accounts</div>
+                    <div class="text-2xl font-black text-emerald-400 mt-2" id="roiSavedCustomers">4</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">Customers retained</div>
+                </div>
+
+                <!-- Metric 2: Monthly Rev Saved -->
+                <div class="bg-white/5 p-4 rounded-2xl border border-white/10 text-center">
+                    <div class="text-[11px] font-bold text-slate-400 uppercase">Gross Saved / Mo</div>
+                    <div class="text-2xl font-black text-white mt-2" id="roiGrossSaved">$290.87</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">Recovered MRR</div>
+                </div>
+
+                <!-- Metric 3: Annualized ARR Saved -->
+                <div class="bg-white/5 p-4 rounded-2xl border border-white/10 text-center">
+                    <div class="text-[11px] font-bold text-slate-400 uppercase">Annualized ARR Saved</div>
+                    <div class="text-2xl font-black text-amber-400 mt-2" id="roiArrSaved">$3,490.44</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">12-month value</div>
+                </div>
+
+                <!-- Metric 4: Projected Campaign ROI -->
+                <div class="bg-emerald-500/10 p-4 rounded-2xl border border-emerald-500/30 text-center transition-colors"
+                    id="roiPercentCard">
+                    <div class="text-[11px] font-bold text-emerald-300 uppercase" id="roiTitleText">Campaign Net ROI
+                    </div>
+                    <div class="text-2xl font-black text-emerald-400 mt-2" id="roiPercentDisplay">315%</div>
+                    <div class="text-[10px] text-emerald-300 mt-0.5 font-bold" id="roiStatusText">Positive return</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- SUGGESTION 4: SMART CUSTOMER COHORT PERSONA CLUSTERING -->
+    <!-- ================================================================= -->
+    <div>
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 flex items-center space-x-2">
+                    <i data-lucide="layers" class="w-5 h-5 text-indigo-600"></i>
+                    <span>Strategic Customer Cohorts & Persona Archetypes</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Classified into 4 actionable personas for precision marketing
+                    and outreach prioritization</p>
+            </div>
+            <span class="text-xs font-semibold text-slate-400">Click any persona card to filter the table below</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {% for persona in summary.persona_stats %}
+            <div class="persona-card bg-white p-5 rounded-2xl border cursor-pointer hover:shadow-md transition group
+                {% if persona.name == 'High-Spend Flight Risk' %}border-red-200 hover:border-red-400
+                {% elif persona.name == 'Tech-Frustrated User' %}border-amber-200 hover:border-amber-400
+                {% elif persona.name == 'New-User Danger Zone' %}border-orange-200 hover:border-orange-400
+                {% else %}border-emerald-200 hover:border-emerald-400{% endif %}" data-persona="{{ persona.name }}">
+
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider 
+                        {% if persona.name == 'High-Spend Flight Risk' %}text-red-700
+                        {% elif persona.name == 'Tech-Frustrated User' %}text-amber-700
+                        {% elif persona.name == 'New-User Danger Zone' %}text-orange-700
+                        {% else %}text-emerald-700{% endif %}">
+                        {{ persona.name }}
+                    </span>
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full
+                        {% if persona.name == 'High-Spend Flight Risk' %}bg-red-100 text-red-800
+                        {% elif persona.name == 'Tech-Frustrated User' %}bg-amber-100 text-amber-800
+                        {% elif persona.name == 'New-User Danger Zone' %}bg-orange-100 text-orange-800
+                        {% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                        {{ persona.churn_rate }}% Churn
+                    </span>
+                </div>
+
+                <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                        <div class="text-2xl font-black text-slate-900">{{ persona.total }}</div>
+                        <div class="text-[11px] text-slate-400">{{ persona.churn }} at-risk accounts</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs font-bold text-blue-600 group-hover:underline">Filter &rarr;</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- VISUAL ANALYTICS CHARTS -->
+    <!-- ================================================================= -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Chart 1: Donut Churn vs Loyal -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center space-x-2 mb-4">
+                <i data-lucide="pie-chart" class="w-4 h-4 text-blue-600"></i>
+                <span>Churn vs Loyal Ratio</span>
+            </h3>
+            <div class="relative h-64 flex items-center justify-center">
+                <canvas id="churnDonutChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 2: Churn by Contract Type -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center space-x-2 mb-4">
+                <i data-lucide="bar-chart-2" class="w-4 h-4 text-indigo-600"></i>
+                <span>Churn by Contract Type</span>
+            </h3>
+            <div class="relative h-64">
+                <canvas id="contractBarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 3: Risk Tiers Breakdown -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <h3 class="text-sm font-bold text-slate-800 flex items-center space-x-2 mb-4">
+                <i data-lucide="layers" class="w-4 h-4 text-emerald-600"></i>
+                <span>Risk Tier Distribution</span>
+            </h3>
+            <div class="relative h-64">
+                <canvas id="riskTierChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- CUSTOMER TABLE & EXPORT CENTER -->
+    <!-- ================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Table Toolbar -->
+        <div class="p-6 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 flex items-center space-x-2">
+                    <i data-lucide="table" class="w-5 h-5 text-blue-600"></i>
+                    <span>Customer Predictions Explorer</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Click any row or "Inspect" to view Explainable AI drivers and
+                    generate retention outreach.</p>
+            </div>
+
+            <!-- Controls: Search & Risk Filter & Download -->
+            <div class="flex flex-wrap items-center gap-3">
+                <!-- Search Box -->
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="tableSearchInput" placeholder="Search ID, contract, payment, persona..."
+                        class="pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 w-48 sm:w-64 transition">
+                </div>
+
+                <!-- Risk Filter Pills -->
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                    <button type="button"
+                        class="filter-btn px-3 py-1.5 rounded-lg bg-white text-slate-800 shadow-sm transition"
+                        data-filter="all">All</button>
+                    <button type="button"
+                        class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-red-700 transition"
+                        data-filter="High Risk">High Risk</button>
+                    <button type="button"
+                        class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-amber-700 transition"
+                        data-filter="Medium Risk">Med Risk</button>
+                    <button type="button"
+                        class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-emerald-700 transition"
+                        data-filter="Low Risk">Low Risk</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Responsive Container -->
+        <div class="overflow-x-auto custom-scrollbar max-h-[580px]">
+            <table class="w-full text-left text-xs whitespace-nowrap" id="customersTable">
+                <thead
+                    class="bg-slate-50/90 sticky top-0 z-20 border-b border-slate-200 text-slate-600 uppercase font-bold text-[10px] tracking-wider">
+                    <tr>
+                        <th class="py-3.5 px-4">Customer ID</th>
+                        <th class="py-3.5 px-4">Prediction</th>
+                        <th class="py-3.5 px-4">Risk Probability</th>
+                        <th class="py-3.5 px-4">Persona Archetype</th>
+                        <th class="py-3.5 px-4 text-right">Monthly Spend</th>
+                        <th class="py-3.5 px-4">Tenure</th>
+                        <th class="py-3.5 px-4">Contract</th>
+                        <th class="py-3.5 px-4 text-center">Explainable AI & Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100" id="tableBody">
+                    {% for row in table_rows %}
+                    <tr class="customer-row hover:bg-blue-50/40 cursor-pointer transition"
+                        data-risk="{{ row.Risk_Level }}" data-persona="{{ row.Persona }}"
+                        data-prediction="{{ row.Churn_Prediction }}" data-id="{{ row.customerID|default:'' }}">
+                        <!-- Customer ID -->
+                        <td class="py-3 px-4 font-mono font-bold text-slate-900">
+                            {{ row.customerID }}
+                        </td>
+                        <!-- Churn Prediction -->
+                        <td class="py-3 px-4">
+                            {% if row.Churn_Prediction == 'Churn' %}
+                            <span
+                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-100 text-red-700 border border-red-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping"></span>
+                                <span>Likely Churn</span>
+                            </span>
+                            {% else %}
+                            <span
+                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                <span>Loyal</span>
+                            </span>
+                            {% endif %}
+                        </td>
+                        <!-- Probability with progress bar -->
+                        <td class="py-3 px-4">
+                            <div class="flex items-center space-x-2">
+                                <div class="w-16 bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                                    <div class="h-1.5 rounded-full {% if row.Churn_Probability >= 0.7 %}bg-red-500{% elif row.Churn_Probability >= 0.4 %}bg-amber-500{% else %}bg-emerald-500{% endif %}"
+                                        data-pct="{{ row.Churn_Probability_Pct }}"></div>
+                                </div>
+                                <span class="font-bold text-slate-800">{{ row.Churn_Probability_Pct }}%</span>
+                            </div>
+                        </td>
+                        <!-- Persona -->
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold
+                                {% if row.Persona == 'High-Spend Flight Risk' %}bg-red-50 text-red-700 border border-red-200
+                                {% elif row.Persona == 'Tech-Frustrated User' %}bg-amber-50 text-amber-700 border border-amber-200
+                                {% elif row.Persona == 'New-User Danger Zone' %}bg-orange-50 text-orange-700 border border-orange-200
+                                {% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
+                                {{ row.Persona }}
+                            </span>
+                        </td>
+                        <!-- Monthly Charges -->
+                        <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800">
+                            ${{ row.MonthlyCharges|default:"0.00" }}
+                        </td>
+                        <!-- Tenure -->
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{{ row.tenure }}
+                                mos</span>
+                        </td>
+                        <!-- Contract -->
+                        <td class="py-3 px-4 text-slate-700">
+                            {{ row.Contract|default:"Unknown" }}
+                        </td>
+                        <!-- Action Buttons -->
+                        <td class="py-3 px-4 text-center">
+                            <div class="inline-flex items-center space-x-2">
+                                <button type="button"
+                                    class="inspect-btn px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] border border-blue-200 flex items-center space-x-1"
+                                    data-id="{{ row.customerID }}">
+                                    <i data-lucide="brain-circuit" class="w-3.5 h-3.5"></i>
+                                    <span>AI Drivers</span>
+                                </button>
+                                <button type="button"
+                                    class="offer-btn px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] border border-purple-200 flex items-center space-x-1"
+                                    data-id="{{ row.customerID }}">
+                                    <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+                                    <span>Retention Offer</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <!-- Empty Search State -->
+                    <tr id="emptySearchRow" class="hidden">
+                        <td colspan="8" class="text-center py-10 text-slate-400">
+                            <i data-lucide="search-x" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
+                            <p class="font-semibold text-xs text-slate-700">No matching accounts found</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Try clearing your search term or switching to
+                                "All" risk levels</p>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Table Footer Count -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <div>
+                Showing <span id="visibleRowCount" class="font-bold text-slate-800">{{ table_rows|length }}</span> of {{
+                total_table_rows }} customers
+            </div>
+            <div class="text-[11px] text-slate-400">
+                Click "Export Excel" or "Boardroom PDF" above to download the complete audit.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- ================================================================= -->
+<!-- SUGGESTION 1: SLIDE-OVER XAI DRIVER DRAWER -->
+<!-- ================================================================= -->
+<div id="driverDrawerBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden transition-opacity">
+</div>
+<div id="driverDrawer"
+    class="fixed inset-y-0 right-0 max-w-md w-full bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Drawer Header -->
+    <div class="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center space-x-3">
+            <div class="p-2.5 rounded-xl bg-blue-100 text-blue-600">
+                <i data-lucide="brain-circuit" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Explainable AI Risk Drivers</h3>
+                <p class="text-xs text-slate-500 font-mono" id="drawerCustomerId">Account: CUST-0000</p>
+            </div>
+        </div>
+        <button id="closeDrawerBtn" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+    </div>
+
+    <!-- Drawer Body -->
+    <div class="p-6 space-y-6 flex-1 overflow-y-auto custom-scrollbar">
+        <!-- Churn Probability Gauge Box -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs font-bold text-slate-500 uppercase">Estimated Churn Probability</div>
+            <div class="text-3xl font-black text-red-600 mt-1" id="drawerProb">88.9%</div>
+            <div class="mt-2" id="drawerBadge">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">High Risk Tier</span>
+            </div>
+        </div>
+
+        <!-- Risk Accelerators (Red) -->
+        <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-red-700 flex items-center space-x-1.5 mb-3">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-red-600"></i>
+                <span>Top Churn Accelerators (+ Risk)</span>
+            </h4>
+            <div class="space-y-2.5" id="drawerAccelerators">
+                <!-- Dynamic Content -->
+            </div>
+        </div>
+
+        <!-- Risk Mitigators (Green) -->
+        <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center space-x-1.5 mb-3">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                <span>Loyalty Mitigators (- Risk)</span>
+            </h4>
+            <div class="space-y-2.5" id="drawerMitigators">
+                <!-- Dynamic Content -->
+            </div>
+        </div>
+
+        <!-- CTA Button in Drawer -->
+        <div class="pt-2">
+            <button id="drawerOpenEmailBtn"
+                class="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-md shadow-purple-500/25 transition">
+                <i data-lucide="mail" class="w-4 h-4"></i>
+                <span>Generate Targeted Retention Email</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- SUGGESTION 3: 1-CLICK RETENTION EMAIL GENERATOR MODAL -->
+<!-- ================================================================= -->
+<div id="emailModal"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm hidden">
+    <div
+        class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <!-- Modal Header -->
+        <div class="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div class="flex items-center space-x-3">
+                <div class="p-2.5 rounded-xl bg-purple-100 text-purple-600">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Personalized AI Retention Offer</h3>
+                    <p class="text-xs text-slate-500" id="emailModalTarget">Targeting Customer Account</p>
+                </div>
+            </div>
+            <button id="closeEmailModalBtn" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
+            <!-- Subject Line Box -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Subject Line:</label>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 font-mono select-all"
+                    id="emailSubject">
+                    Exclusive VIP Upgrade: Lock in 20% Annual Savings on Your Plan
+                </div>
+            </div>
+
+            <!-- Email Body Box -->
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Customized Retention Letter:</label>
+                <textarea id="emailBody" rows="12" readonly
+                    class="w-full text-xs font-mono p-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 leading-relaxed focus:outline-none select-all custom-scrollbar"></textarea>
+            </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+            <div class="text-[11px] text-slate-400">Tailored with specific incentives based on customer's contract &
+                tenure</div>
+            <div class="flex items-center space-x-2">
+                <button type="button" id="copyEmailBtn"
+                    class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span id="copyBtnText">Copy to Clipboard</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Safe JSON Payload for JavaScript (Decoupled Configuration) -->
+<script id="dashboardConfig" type="application/json">
+    {{ dashboard_config_json|default:'{"hasResults": false}'|safe }}
+</script>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // ----------------------------------------------------
+    // Read Configuration & State safely from JSON
+    // ----------------------------------------------------
+    const configEl = document.getElementById('dashboardConfig');
+    const config = configEl ? JSON.parse(configEl.textContent) : { hasResults: false };
+
+    // Dynamically render risk progress bar widths safely
+    document.querySelectorAll('[data-pct]').forEach(el => {
+        const pct = parseFloat(el.getAttribute('data-pct'));
+        if (!isNaN(pct)) {
+            el.style.width = Math.min(Math.max(pct, 0), 100) + '%';
+        }
+    });
+
+    // ----------------------------------------------------
+    // Drag & Drop / File Upload Handling
+    // ----------------------------------------------------
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const uploadPrompt = document.getElementById('uploadPrompt');
+    const filePreview = document.getElementById('filePreview');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    const removeFileBtn = document.getElementById('removeFileBtn');
+    const uploadForm = document.getElementById('uploadForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+
+    if (dropZone) {
+        dropZone.addEventListener('click', (e) => {
+            if (e.target !== removeFileBtn && !removeFileBtn.contains(e.target)) {
+                fileInput.click();
+            }
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-blue-500', 'bg-blue-50/50');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-blue-500', 'bg-blue-50/50');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            if (dt.files && dt.files.length > 0) {
+                fileInput.files = dt.files;
+                handleFileSelect(dt.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files && fileInput.files.length > 0) {
+                handleFileSelect(fileInput.files[0]);
+            }
+        });
+
+        removeFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fileInput.value = '';
+            filePreview.classList.add('hidden');
+            filePreview.classList.remove('flex');
+            uploadPrompt.classList.remove('hidden');
+        });
+    }
+
+    function handleFileSelect(file) {
+        fileName.textContent = file.name;
+        const sizeKb = (file.size / 1024).toFixed(1);
+        fileSize.textContent = `${sizeKb} KB`;
+        uploadPrompt.classList.add('hidden');
+        filePreview.classList.remove('hidden');
+        filePreview.classList.add('flex');
+    }
+
+    if (uploadForm) {
+        uploadForm.addEventListener('submit', () => {
+            submitBtn.disabled = true;
+            loadingOverlay.classList.remove('hidden');
+        });
+    }
+
+    // Threshold Slider
+    const thresholdSlider = document.getElementById('thresholdSlider');
+    const thresholdValue = document.getElementById('thresholdValue');
+    if (thresholdSlider) {
+        function updateThresholdBadge() {
+            const val = parseFloat(thresholdSlider.value).toFixed(2);
+            thresholdValue.textContent = `${val} (${Math.round(val * 100)}%)`;
+        }
+        thresholdSlider.addEventListener('input', updateThresholdBadge);
+        updateThresholdBadge();
+    }
+
+    // ----------------------------------------------------
+    // Financial ROI Modeler (Suggestion 2)
+    // ----------------------------------------------------
+    if (config.hasResults) {
+        const churnAccountsCount = config.churnCount || 0;
+        const totalRevAtRisk = config.totalRevAtRisk || 0;
+
+        const roiOfferSlider = document.getElementById('roiOfferSlider');
+        const roiOfferValue = document.getElementById('roiOfferValue');
+        const roiSuccessSlider = document.getElementById('roiSuccessSlider');
+        const roiSuccessRateValue = document.getElementById('roiSuccessRateValue');
+
+        const roiSavedCustomers = document.getElementById('roiSavedCustomers');
+        const roiGrossSaved = document.getElementById('roiGrossSaved');
+        const roiArrSaved = document.getElementById('roiArrSaved');
+        const roiPercentDisplay = document.getElementById('roiPercentDisplay');
+        const roiStatusText = document.getElementById('roiStatusText');
+        const roiPercentCard = document.getElementById('roiPercentCard');
+
+        function calculateROI() {
+            if (!roiOfferSlider || !roiSuccessSlider) return;
+            const offer = parseFloat(roiOfferSlider.value);
+            const ratePct = parseFloat(roiSuccessSlider.value);
+            const rate = ratePct / 100.0;
+
+            if (roiOfferValue) roiOfferValue.textContent = `$${offer.toFixed(2)}/mo`;
+            if (roiSuccessRateValue) roiSuccessRateValue.textContent = `${ratePct}%`;
+
+            const savedCust = Math.round(churnAccountsCount * rate);
+            const grossSaved = totalRevAtRisk * rate;
+            const arrSaved = grossSaved * 12;
+
+            const totalCampaignCost = churnAccountsCount * offer;
+            const netProfit = grossSaved - totalCampaignCost;
+            const roi = totalCampaignCost > 0 ? Math.round((netProfit / totalCampaignCost) * 100) : 0;
+
+            if (roiSavedCustomers) roiSavedCustomers.textContent = savedCust;
+            if (roiGrossSaved) roiGrossSaved.textContent = `$${grossSaved.toFixed(2)}`;
+            if (roiArrSaved) roiArrSaved.textContent = `$${arrSaved.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+            if (roiPercentDisplay) {
+                roiPercentDisplay.textContent = `${roi}%`;
+                if (roi >= 0) {
+                    roiPercentDisplay.className = 'text-2xl font-black text-emerald-400 mt-2';
+                    if (roiStatusText) {
+                        roiStatusText.textContent = 'Positive return';
+                        roiStatusText.className = 'text-[10px] text-emerald-300 mt-0.5 font-bold';
+                    }
+                    if (roiPercentCard) {
+                        roiPercentCard.className = 'bg-emerald-500/10 p-4 rounded-2xl border border-emerald-500/30 text-center transition-colors';
+                    }
+                } else {
+                    roiPercentDisplay.className = 'text-2xl font-black text-red-400 mt-2';
+                    if (roiStatusText) {
+                        roiStatusText.textContent = 'Negative return / Loss';
+                        roiStatusText.className = 'text-[10px] text-red-300 mt-0.5 font-bold';
+                    }
+                    if (roiPercentCard) {
+                        roiPercentCard.className = 'bg-red-500/10 p-4 rounded-2xl border border-red-500/30 text-center transition-colors';
+                    }
+                }
+            }
+        }
+
+        if (roiOfferSlider && roiSuccessSlider) {
+            roiOfferSlider.addEventListener('input', calculateROI);
+            roiSuccessSlider.addEventListener('input', calculateROI);
+            calculateROI();
+        }
+    }
+
+    // ----------------------------------------------------
+    // Chart.js Visualizations
+    // ----------------------------------------------------
+    if (config.hasResults) {
+        try {
+            const churnCount = config.churnCount || 0;
+            const loyalCount = config.loyalCount || 0;
+            const highRisk = config.highRisk || 0;
+            const medRisk = config.medRisk || 0;
+            const lowRisk = config.lowRisk || 0;
+
+            // 1. Donut Chart
+            const ctxDonut = document.getElementById('churnDonutChart');
+            if (ctxDonut) {
+                new Chart(ctxDonut, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Predicted Churn', 'Predicted Loyal'],
+                        datasets: [{
+                            data: [churnCount, loyalCount],
+                            backgroundColor: ['#ef4444', '#10b981'],
+                            hoverOffset: 4,
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom' }
+                        },
+                        cutout: '70%'
+                    }
+                });
+            }
+
+            // 2. Contract Bar Chart
+            const contractStats = config.contractStats || [];
+            const ctxContract = document.getElementById('contractBarChart');
+            if (ctxContract && Array.isArray(contractStats) && contractStats.length > 0) {
+                const labels = contractStats.map(s => s.name);
+                const churnData = contractStats.map(s => s.churn);
+                const loyalData = contractStats.map(s => s.loyal);
+
+                new Chart(ctxContract, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Churn Risk',
+                                data: churnData,
+                                backgroundColor: '#ef4444',
+                                borderRadius: 6
+                            },
+                            {
+                                label: 'Loyal',
+                                data: loyalData,
+                                backgroundColor: '#10b981',
+                                borderRadius: 6
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { stacked: true, grid: { display: false } },
+                            y: { stacked: true, beginAtZero: true }
+                        },
+                        plugins: {
+                            legend: { position: 'bottom' }
+                        }
+                    }
+                });
+            }
+
+            // 3. Risk Tier Bar Chart
+            const ctxRisk = document.getElementById('riskTierChart');
+            if (ctxRisk) {
+                new Chart(ctxRisk, {
+                    type: 'bar',
+                    data: {
+                        labels: ['High Risk (≥70%)', 'Medium Risk (40-70%)', 'Low Risk (<40%)'],
+                        datasets: [{
+                            label: 'Customers',
+                            data: [highRisk, medRisk, lowRisk],
+                            backgroundColor: ['#dc2626', '#f59e0b', '#059669'],
+                            borderRadius: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { grid: { display: false } },
+                            y: { beginAtZero: true }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+            }
+        } catch (err) {
+            console.error('Error rendering charts:', err);
+        }
+    }
+
+    // ----------------------------------------------------
+    // Client-side Table Search & Persona Filter (Suggestion 4)
+    // ----------------------------------------------------
+    const searchInput = document.getElementById('tableSearchInput');
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const personaCards = document.querySelectorAll('.persona-card');
+    const tableRows = document.querySelectorAll('.customer-row');
+    const visibleRowCount = document.getElementById('visibleRowCount');
+    const emptySearchRow = document.getElementById('emptySearchRow');
+
+    let currentFilter = 'all';
+    let currentPersona = 'all';
+    let currentSearch = '';
+
+    function applyTableFilters() {
+        let count = 0;
+        tableRows.forEach(row => {
+            const risk = row.getAttribute('data-risk');
+            const persona = row.getAttribute('data-persona');
+            const rowText = row.textContent.toLowerCase();
+
+            const matchesRisk = (currentFilter === 'all') || (risk === currentFilter);
+            const matchesPersona = (currentPersona === 'all') || (persona === currentPersona);
+            const matchesSearch = (!currentSearch) || (rowText.includes(currentSearch));
+
+            if (matchesRisk && matchesPersona && matchesSearch) {
+                row.style.display = '';
+                count++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        if (visibleRowCount) {
+            visibleRowCount.textContent = count;
+        }
+
+        if (emptySearchRow) {
+            if (count === 0) {
+                emptySearchRow.classList.remove('hidden');
+            } else {
+                emptySearchRow.classList.add('hidden');
+            }
+        }
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            currentSearch = e.target.value.toLowerCase().trim();
+            applyTableFilters();
+        });
+    }
+
+    filterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            filterButtons.forEach(b => {
+                b.classList.remove('bg-white', 'text-slate-800', 'shadow-sm');
+                b.classList.add('text-slate-600');
+            });
+            btn.classList.add('bg-white', 'text-slate-800', 'shadow-sm');
+            btn.classList.remove('text-slate-600');
+
+            currentFilter = btn.getAttribute('data-filter');
+            applyTableFilters();
+        });
+    });
+
+    personaCards.forEach(card => {
+        card.addEventListener('click', () => {
+            const selected = card.getAttribute('data-persona');
+            if (currentPersona === selected) {
+                currentPersona = 'all';
+                card.classList.remove('ring-2', 'ring-blue-500');
+            } else {
+                personaCards.forEach(c => c.classList.remove('ring-2', 'ring-blue-500'));
+                currentPersona = selected;
+                card.classList.add('ring-2', 'ring-blue-500');
+            }
+            applyTableFilters();
+        });
+    });
+
+    // ----------------------------------------------------
+    // XAI Driver Slide-Over Drawer (Suggestion 1)
+    // ----------------------------------------------------
+    const driverDrawer = document.getElementById('driverDrawer');
+    const driverDrawerBackdrop = document.getElementById('driverDrawerBackdrop');
+    const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+    const drawerCustomerId = document.getElementById('drawerCustomerId');
+    const drawerProb = document.getElementById('drawerProb');
+    const drawerBadge = document.getElementById('drawerBadge');
+    const drawerAccelerators = document.getElementById('drawerAccelerators');
+    const drawerMitigators = document.getElementById('drawerMitigators');
+    const drawerOpenEmailBtn = document.getElementById('drawerOpenEmailBtn');
+
+    let activeCustId = null;
+
+    function openDrawer(custId) {
+        activeCustId = custId;
+        driverDrawerBackdrop.classList.remove('hidden');
+        driverDrawer.classList.remove('translate-x-full');
+        drawerCustomerId.textContent = `Account: ${custId}`;
+
+        // Fetch XAI data
+        fetch(`/api/customer-details/${encodeURIComponent(custId)}/`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const prob = data.customer_data.Churn_Probability_Pct;
+                    drawerProb.textContent = `${prob}%`;
+
+                    if (prob >= 70) {
+                        drawerBadge.innerHTML = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">High Risk Tier</span>';
+                    } else if (prob >= 40) {
+                        drawerBadge.innerHTML = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Medium Risk Tier</span>';
+                    } else {
+                        drawerBadge.innerHTML = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Loyal Customer</span>';
+                    }
+
+                    // Render accelerators
+                    if (data.xai.accelerators && data.xai.accelerators.length > 0) {
+                        drawerAccelerators.innerHTML = data.xai.accelerators.map(a => `
+                            <div class="p-3 rounded-xl bg-red-50/70 border border-red-200">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-red-900">${a.name}</span>
+                                    <span class="text-xs font-black text-red-600 font-mono">${a.impact}</span>
+                                </div>
+                                <p class="text-[11px] text-red-700 mt-1">${a.desc}</p>
+                            </div>
+                        `).join('');
+                    } else {
+                        drawerAccelerators.innerHTML = '<p class="text-xs text-slate-400 italic">No significant churn accelerators detected.</p>';
+                    }
+
+                    // Render mitigators
+                    if (data.xai.mitigators && data.xai.mitigators.length > 0) {
+                        drawerMitigators.innerHTML = data.xai.mitigators.map(m => `
+                            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-emerald-900">${m.name}</span>
+                                    <span class="text-xs font-black text-emerald-600 font-mono">${m.impact}</span>
+                                </div>
+                                <p class="text-[11px] text-emerald-700 mt-1">${m.desc}</p>
+                            </div>
+                        `).join('');
+                    } else {
+                        drawerMitigators.innerHTML = '<p class="text-xs text-slate-400 italic">No major loyalty anchors found.</p>';
+                    }
+
+                    if (window.lucide && lucide.createIcons) {
+                        lucide.createIcons();
+                    }
+                }
+            })
+            .catch(err => console.error('Error fetching XAI drivers:', err));
+    }
+
+    function closeDrawer() {
+        driverDrawer.classList.add('translate-x-full');
+        driverDrawerBackdrop.classList.add('hidden');
+    }
+
+    if (closeDrawerBtn) closeDrawerBtn.addEventListener('click', closeDrawer);
+    if (driverDrawerBackdrop) driverDrawerBackdrop.addEventListener('click', closeDrawer);
+
+    // Row Click to inspect customer
+    tableRows.forEach(row => {
+        row.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            const custId = row.getAttribute('data-id');
+            if (custId) openDrawer(custId);
+        });
+    });
+
+    // Attach inspect buttons
+    document.querySelectorAll('.inspect-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const custId = btn.getAttribute('data-id');
+            openDrawer(custId);
+        });
+    });
+
+    // ----------------------------------------------------
+    // AI Retention Email Modal (Suggestion 3)
+    // ----------------------------------------------------
+    const emailModal = document.getElementById('emailModal');
+    const closeEmailModalBtn = document.getElementById('closeEmailModalBtn');
+    const emailModalTarget = document.getElementById('emailModalTarget');
+    const emailSubject = document.getElementById('emailSubject');
+    const emailBody = document.getElementById('emailBody');
+    const copyEmailBtn = document.getElementById('copyEmailBtn');
+    const copyBtnText = document.getElementById('copyBtnText');
+
+    function openEmailModal(custId) {
+        emailModalTarget.textContent = `Targeting Account: ${custId}`;
+        emailModal.classList.remove('hidden');
+
+        fetch(`/api/customer-details/${encodeURIComponent(custId)}/`)
+            .then(res => res.json())
+            .then(data => {
+                if (data.success && data.email) {
+                    emailSubject.textContent = data.email.subject;
+                    emailBody.value = data.email.email_body;
+                }
+            })
+            .catch(err => console.error('Error loading email:', err));
+    }
+
+    function closeEmailModal() {
+        emailModal.classList.add('hidden');
+    }
+
+    if (closeEmailModalBtn) closeEmailModalBtn.addEventListener('click', closeEmailModal);
+
+    // Close Email Modal on background click
+    if (emailModal) {
+        emailModal.addEventListener('click', (e) => {
+            if (e.target === emailModal) {
+                closeEmailModal();
+            }
+        });
+    }
+
+    // Escape key closes drawer and modal
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeDrawer();
+            closeEmailModal();
+        }
+    });
+
+    document.querySelectorAll('.offer-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const custId = btn.getAttribute('data-id');
+            openEmailModal(custId);
+        });
+    });
+
+    if (drawerOpenEmailBtn) {
+        drawerOpenEmailBtn.addEventListener('click', () => {
+            if (activeCustId) {
+                closeDrawer();
+                openEmailModal(activeCustId);
+            }
+        });
+    }
+
+    if (copyEmailBtn) {
+        copyEmailBtn.addEventListener('click', () => {
+            const textToCopy = `Subject: ${emailSubject.textContent.trim()}\n\n${emailBody.value}`;
+
+            function onCopied() {
+                copyBtnText.textContent = 'Copied to Clipboard!';
+                copyEmailBtn.classList.replace('bg-purple-600', 'bg-emerald-600');
+                setTimeout(() => {
+                    copyBtnText.textContent = 'Copy to Clipboard';
+                    copyEmailBtn.classList.replace('bg-emerald-600', 'bg-purple-600');
+                }, 2500);
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(textToCopy).then(onCopied).catch(fallbackCopy);
+            } else {
+                fallbackCopy();
+            }
+
+            function fallbackCopy() {
+                try {
+                    emailBody.select();
+                    document.execCommand('copy');
+                    onCopied();
+                } catch (e) {
+                    console.error('Clipboard copy failed:', e);
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

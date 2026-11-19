@@ -1,0 +1,354 @@
+{% extends 'predictor/base.html' %}
+
+{% block title %}What-If Simulator - ChurnVision AI{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+
+    <!-- Page Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center space-x-3">
+                <span class="p-2.5 rounded-2xl bg-blue-100 text-blue-700">
+                    <i data-lucide="sliders" class="w-6 h-6"></i>
+                </span>
+                <span>Single Customer "What-If" Simulator</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+                Simulate contract upgrades, service bundles, and pricing adjustments to see real-time impact on churn risk.
+            </p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="inline-flex items-center space-x-2 text-sm font-semibold text-blue-600 hover:text-blue-700">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Back to Batch Analysis</span>
+        </a>
+    </div>
+
+    <!-- Main Grid: Form on Left, Live Result on Right -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+        <!-- Form Column (7 Cols) -->
+        <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+            <form id="simulatorForm" method="POST" class="space-y-6">
+                {% csrf_token %}
+
+                <!-- Section 1: Account & Contract -->
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center space-x-2">
+                        <i data-lucide="briefcase" class="w-4 h-4 text-blue-600"></i>
+                        <span>1. Contract & Billing Profile</span>
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Contract Type -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Contract Type</label>
+                            <select name="Contract" id="simContract" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="Month-to-month" {% if form_data.Contract == 'Month-to-month' %}selected{% endif %}>Month-to-month (High Risk)</option>
+                                <option value="One year" {% if form_data.Contract == 'One year' %}selected{% endif %}>One year (Medium Risk)</option>
+                                <option value="Two year" {% if form_data.Contract == 'Two year' %}selected{% endif %}>Two year (Low Risk)</option>
+                            </select>
+                        </div>
+
+                        <!-- Payment Method -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Payment Method</label>
+                            <select name="PaymentMethod" id="simPayment" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="Electronic check" {% if form_data.PaymentMethod == 'Electronic check' %}selected{% endif %}>Electronic check</option>
+                                <option value="Mailed check" {% if form_data.PaymentMethod == 'Mailed check' %}selected{% endif %}>Mailed check</option>
+                                <option value="Bank transfer (automatic)" {% if 'bank' in form_data.PaymentMethod.lower %}selected{% endif %}>Bank transfer (automatic)</option>
+                                <option value="Credit card (automatic)" {% if 'credit' in form_data.PaymentMethod.lower %}selected{% endif %}>Credit card (automatic)</option>
+                            </select>
+                        </div>
+
+                        <!-- Tenure (Slider) -->
+                        <div class="sm:col-span-2 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                            <div class="flex justify-between items-center mb-1">
+                                <label class="text-xs font-bold text-slate-700">Customer Tenure</label>
+                                <span id="tenureDisplay" class="text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-700">
+                                    {{ form_data.tenure|floatformat:0 }} months
+                                </span>
+                            </div>
+                            <input type="range" name="tenure" id="simTenure" min="1" max="72" value="{{ form_data.tenure }}"
+                                   class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                                <span>1 month (New)</span>
+                                <span>36 months (3 yrs)</span>
+                                <span>72 months (6 yrs)</span>
+                            </div>
+                        </div>
+
+                        <!-- Monthly Charges (Slider) -->
+                        <div class="sm:col-span-2 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                            <div class="flex justify-between items-center mb-1">
+                                <label class="text-xs font-bold text-slate-700">Monthly Charges ($)</label>
+                                <span id="monthlyDisplay" class="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">
+                                    ${{ form_data.MonthlyCharges|floatformat:2 }}
+                                </span>
+                            </div>
+                            <input type="range" name="MonthlyCharges" id="simMonthly" min="18.00" max="120.00" step="0.50" value="{{ form_data.MonthlyCharges }}"
+                                   class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                                <span>$18.00 (Basic)</span>
+                                <span>$70.00 (Standard)</span>
+                                <span>$120.00 (Premium)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Subscribed Services -->
+                <div class="pt-4 border-t border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center space-x-2">
+                        <i data-lucide="wifi" class="w-4 h-4 text-indigo-600"></i>
+                        <span>2. Internet & Security Services</span>
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Internet Service -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Internet Service</label>
+                            <select name="InternetService" id="simInternet" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="Fiber optic" {% if form_data.InternetService == 'Fiber optic' %}selected{% endif %}>Fiber optic</option>
+                                <option value="DSL" {% if form_data.InternetService == 'DSL' %}selected{% endif %}>DSL</option>
+                                <option value="No" {% if form_data.InternetService == 'No' %}selected{% endif %}>No Internet</option>
+                            </select>
+                        </div>
+
+                        <!-- Tech Support -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tech Support</label>
+                            <select name="TechSupport" id="simTech" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="No" {% if form_data.TechSupport == 'No' %}selected{% endif %}>No</option>
+                                <option value="Yes" {% if form_data.TechSupport == 'Yes' %}selected{% endif %}>Yes (Retention Driver)</option>
+                            </select>
+                        </div>
+
+                        <!-- Online Security -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Online Security</label>
+                            <select name="OnlineSecurity" id="simSecurity" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="No" {% if form_data.OnlineSecurity == 'No' %}selected{% endif %}>No</option>
+                                <option value="Yes" {% if form_data.OnlineSecurity == 'Yes' %}selected{% endif %}>Yes (Retention Driver)</option>
+                            </select>
+                        </div>
+
+                        <!-- Online Backup -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Online Backup</label>
+                            <select name="OnlineBackup" id="simBackup" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                                <option value="No" {% if form_data.OnlineBackup == 'No' %}selected{% endif %}>No</option>
+                                <option value="Yes" {% if form_data.OnlineBackup == 'Yes' %}selected{% endif %}>Yes</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Demographics -->
+                <div class="pt-4 border-t border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center space-x-2">
+                        <i data-lucide="user" class="w-4 h-4 text-emerald-600"></i>
+                        <span>3. Demographics & Family</span>
+                    </h3>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Senior Citizen</label>
+                            <select name="SeniorCitizen" id="simSenior" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                <option value="0" {% if form_data.SeniorCitizen == 0 %}selected{% endif %}>No</option>
+                                <option value="1" {% if form_data.SeniorCitizen == 1 %}selected{% endif %}>Yes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Partner</label>
+                            <select name="Partner" id="simPartner" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                <option value="No" {% if form_data.Partner == 'No' %}selected{% endif %}>No</option>
+                                <option value="Yes" {% if form_data.Partner == 'Yes' %}selected{% endif %}>Yes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Dependents</label>
+                            <select name="Dependents" id="simDependents" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                <option value="No" {% if form_data.Dependents == 'No' %}selected{% endif %}>No</option>
+                                <option value="Yes" {% if form_data.Dependents == 'Yes' %}selected{% endif %}>Yes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Paperless</label>
+                            <select name="PaperlessBilling" id="simPaperless" class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                <option value="Yes" {% if form_data.PaperlessBilling == 'Yes' %}selected{% endif %}>Yes</option>
+                                <option value="No" {% if form_data.PaperlessBilling == 'No' %}selected{% endif %}>No</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4">
+                    <button type="submit" class="w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/25 transition">
+                        Recalculate Churn Probability
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Real-Time Result Column (5 Cols) -->
+        <div class="lg:col-span-5 space-y-6">
+
+            <!-- Probability Card -->
+            <div class="bg-white rounded-3xl border border-slate-200 p-8 shadow-sm text-center relative overflow-hidden">
+                <div class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 mb-4">
+                    <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                    <span>Real-time XGBoost Score</span>
+                </div>
+
+                <!-- Big Gauge Visual -->
+                <div class="relative w-48 h-48 mx-auto my-2 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="42" stroke="#e2e8f0" stroke-width="8" fill="none" />
+                        <circle id="gaugeCircle" cx="50" cy="50" r="42" stroke="#ef4444" stroke-width="8" 
+                                stroke-dasharray="264" stroke-dashoffset="30" stroke-linecap="round" fill="none" class="transition-all duration-500" />
+                    </svg>
+                    <div class="absolute flex flex-col items-center">
+                        <span id="probPercentDisplay" class="text-4xl font-black text-slate-900 tracking-tight">88.9%</span>
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Churn Risk</span>
+                    </div>
+                </div>
+
+                <!-- Prediction Pill Badge -->
+                <div class="mt-4">
+                    <span id="predictionBadge" class="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-sm font-bold bg-red-100 text-red-700 border border-red-200">
+                        <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                        <span id="predictionText">High Risk of Churn</span>
+                    </span>
+                </div>
+
+                <!-- Status Tier -->
+                <div class="mt-3 text-xs text-slate-500" id="tierText">
+                    Customer is in the <span class="font-bold text-red-600">High Risk Tier (≥ 70%)</span>
+                </div>
+            </div>
+
+            <!-- Actionable Recommendations Card -->
+            <div class="bg-gradient-to-br from-slate-900 to-indigo-950 rounded-3xl p-6 text-white shadow-xl">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-blue-300 mb-4 flex items-center space-x-2">
+                    <i data-lucide="lightbulb" class="w-4 h-4 text-amber-400"></i>
+                    <span>AI Retention Playbook</span>
+                </h3>
+
+                <div class="space-y-3" id="tipsContainer">
+                    <div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 text-xs text-slate-200 leading-relaxed flex items-start space-x-2.5">
+                        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                        <span>Transition customer from Month-to-month to a 1-year contract to immediately reduce churn risk by ~50%.</span>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 text-xs text-slate-200 leading-relaxed flex items-start space-x-2.5">
+                        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                        <span>Offer complimentary Tech Support or Online Security to anchor switching costs.</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Live simulator state & sliders
+    const simTenure = document.getElementById('simTenure');
+    const tenureDisplay = document.getElementById('tenureDisplay');
+    const simMonthly = document.getElementById('simMonthly');
+    const monthlyDisplay = document.getElementById('monthlyDisplay');
+
+    const form = document.getElementById('simulatorForm');
+    const gaugeCircle = document.getElementById('gaugeCircle');
+    const probPercentDisplay = document.getElementById('probPercentDisplay');
+    const predictionBadge = document.getElementById('predictionBadge');
+    const predictionText = document.getElementById('predictionText');
+    const tierText = document.getElementById('tierText');
+    const tipsContainer = document.getElementById('tipsContainer');
+
+    function updateGauge(prob) {
+        // Circumference for r=42 is 2 * PI * 42 ~= 263.89
+        const circumference = 264;
+        const offset = circumference - (prob * circumference);
+        gaugeCircle.style.strokeDashoffset = offset;
+
+        const pct = (prob * 100).toFixed(1);
+        probPercentDisplay.textContent = `${pct}%`;
+
+        if (prob >= 0.70) {
+            gaugeCircle.setAttribute('stroke', '#ef4444');
+            predictionBadge.className = 'inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-sm font-bold bg-red-100 text-red-700 border border-red-200';
+            predictionText.textContent = 'High Risk of Churn';
+            tierText.innerHTML = 'Customer is in the <span class="font-bold text-red-600">High Risk Tier (≥ 70%)</span>';
+        } else if (prob >= 0.40) {
+            gaugeCircle.setAttribute('stroke', '#f59e0b');
+            predictionBadge.className = 'inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-sm font-bold bg-amber-100 text-amber-700 border border-amber-200';
+            predictionText.textContent = 'Medium Risk of Churn';
+            tierText.innerHTML = 'Customer is in the <span class="font-bold text-amber-600">Medium Risk Tier (40% - 70%)</span>';
+        } else {
+            gaugeCircle.setAttribute('stroke', '#10b981');
+            predictionBadge.className = 'inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-sm font-bold bg-emerald-100 text-emerald-700 border border-emerald-200';
+            predictionText.textContent = 'Loyal / Low Churn Risk';
+            tierText.innerHTML = 'Customer is in the <span class="font-bold text-emerald-600">Low Risk Tier (&lt; 40%)</span>';
+        }
+    }
+
+    async function recalculateLive() {
+        const formData = new FormData(form);
+        const data = {};
+        formData.forEach((val, key) => { data[key] = val; });
+
+        // Calculate total charges approximation
+        const tenure = parseFloat(data.tenure) || 1;
+        const monthly = parseFloat(data.MonthlyCharges) || 50;
+        data.TotalCharges = tenure * monthly;
+
+        try {
+            const resp = await fetch('/api/predict-single/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const res = await resp.json();
+            if (res.success) {
+                updateGauge(res.result.probability);
+
+                // Render tips
+                if (res.result.tips && res.result.tips.length > 0) {
+                    tipsContainer.innerHTML = res.result.tips.map(tip => `
+                        <div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 text-xs text-slate-200 leading-relaxed flex items-start space-x-2.5">
+                            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <span>${tip}</span>
+                        </div>
+                    `).join('');
+                    lucide.createIcons();
+                }
+            }
+        } catch (err) {
+            console.error('Simulation error:', err);
+        }
+    }
+
+    // Attach real-time input listeners
+    simTenure.addEventListener('input', () => {
+        tenureDisplay.textContent = `${simTenure.value} months`;
+        recalculateLive();
+    });
+
+    simMonthly.addEventListener('input', () => {
+        monthlyDisplay.textContent = `$${parseFloat(simMonthly.value).toFixed(2)}`;
+        recalculateLive();
+    });
+
+    form.querySelectorAll('select').forEach(sel => {
+        sel.addEventListener('change', recalculateLive);
+    });
+
+    // Initial calculation on page load
+    recalculateLive();
+</script>
+{% endblock %}
